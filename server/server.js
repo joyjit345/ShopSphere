@@ -11,6 +11,7 @@ require('dotenv').config();
 const productRoutes = require('./routes/productRoutes');
 const authRoutes = require('./routes/authRoutes');
 const orderRoutes = require('./routes/orderRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
 
@@ -56,6 +57,12 @@ app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 
 // ===============================
+// PAYMENT ROUTES (RAZORPAY)
+// ===============================
+
+app.use('/api/payments', paymentRoutes);
+
+// ===============================
 // NOT FOUND ROUTE
 // ===============================
 
@@ -93,6 +100,14 @@ const startServer = async () => {
 
     if (!process.env.JWT_SECRET) {
       throw new Error('JWT_SECRET is missing from your .env file');
+    }
+
+    if (!process.env.RAZORPAY_KEY_ID) {
+      throw new Error('RAZORPAY_KEY_ID is missing from your .env file');
+    }
+
+    if (!process.env.RAZORPAY_KEY_SECRET) {
+      throw new Error('RAZORPAY_KEY_SECRET is missing from your .env file');
     }
 
     await mongoose.connect(process.env.MONGO_URI);

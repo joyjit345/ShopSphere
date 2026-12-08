@@ -87,7 +87,7 @@ const createOrder = async (req, res) => {
 
     let createdOrder;
 
-    // Use a transaction so stock and order creation stay consistent
+    // Create order and update stock using transaction
     await session.withTransaction(async () => {
       const products = await Product.find({
         _id: { $in: [...requestedItems.keys()] }
@@ -186,6 +186,84 @@ const createOrder = async (req, res) => {
   }
 };
 
+
+// @desc    Get logged-in user's orders
+// @route   GET /api/orders/myorders
+// @access  Private
+
+const getMyOrders = async (req, res) => {
+  try {
+    const orders = await Order.find({
+      user: req.user._id
+    }).sort({
+      createdAt: -1
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: orders.length,
+      orders
+    });
+
+  } catch (error) {
+    console.error('Get my orders error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch your orders.'
+    });
+  }
+};
+
+
+// @desc    Get a single order by ID
+// @route   GET /api/orders/:id
+// @access  Private
+
+const getOrderById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Validate order ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid order ID.'
+      });
+    }
+
+    // Find order belonging to logged-in user
+    const order = await Order.findOne({
+      _id: id,
+      user: req.user._id
+    });
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found.'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Order details fetched successfully.',
+      order
+    });
+
+  } catch (error) {
+    console.error('Get order details error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch order details.'
+    });
+  }
+};
+
+
 module.exports = {
-  createOrder
+  createOrder,
+  getMyOrders,
+  getOrderById
 };

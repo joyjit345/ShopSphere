@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
-
 import API from '../services/api';
 
 import {
@@ -12,6 +11,7 @@ import {
   ShoppingBag,
   LogOut,
   ArrowLeft,
+  ArrowRight,
   CalendarDays,
   Edit3,
   Save,
@@ -20,7 +20,8 @@ import {
   Eye,
   EyeOff,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Package
 } from 'lucide-react';
 
 function Account() {
@@ -84,7 +85,6 @@ function Account() {
       setSavedName(updatedUser.name);
       setProfileName(updatedUser.name);
 
-      // UPDATE GLOBAL AUTH STATE
       updateUser(updatedUser);
 
       setEditingProfile(false);
@@ -359,6 +359,26 @@ function Account() {
 
           <div className="account-divider"></div>
 
+          {/* MY ORDERS */}
+          <div className="account-section-heading">
+            <h3>My Shopping Activity</h3>
+          </div>
+
+          <Link to="/my-orders" className="account-orders-link">
+            <div className="account-orders-icon">
+              <Package size={21} />
+            </div>
+
+            <div className="account-orders-text">
+              <strong>My Orders</strong>
+              <span>View your purchases and track your orders.</span>
+            </div>
+
+            <ArrowRight size={19} className="account-orders-arrow" />
+          </Link>
+
+          <div className="account-divider"></div>
+
           {/* PASSWORD SECTION */}
           <div className="account-section-heading">
             <h3>Security Settings</h3>
@@ -383,7 +403,6 @@ function Account() {
               className="account-form"
               onSubmit={handlePasswordChange}
             >
-
               <label htmlFor="currentPassword">
                 Current Password
               </label>
@@ -487,7 +506,6 @@ function Account() {
                   Cancel
                 </button>
               </div>
-
             </form>
           ) : (
             <div className="account-security-info">

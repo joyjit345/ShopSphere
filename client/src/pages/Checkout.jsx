@@ -8,13 +8,31 @@ import {
   MapPin,
   ShieldCheck,
   Truck,
-  CheckCircle,
-  Package
+  CheckCircle
 } from 'lucide-react';
 
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import API from '../services/api';
+
+// Load Razorpay checkout script
+const loadRazorpayScript = () => {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+
+    const script = document.createElement('script');
+
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+
+    document.body.appendChild(script);
+  });
+};
 
 function Checkout() {
   const navigate = useNavigate();
@@ -41,6 +59,9 @@ function Checkout() {
   const [isLoading, setIsLoading] = useState(false);
   const [createdOrder, setCreatedOrder] = useState(null);
 
+  // Store pending order so retrying payment doesn't create duplicates
+  const [pendingOrder, setPendingOrder] = useState(null);
+
   const formatPrice = (price) =>
     `₹${Number(price).toLocaleString('en-IN')}`;
 
@@ -57,11 +78,11 @@ function Checkout() {
     setMessage('');
   };
 
-  // Create order in MongoDB
+  // Create order and open Razorpay checkout
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (cartItems.length === 0) {
+    if (cartItems.length === 0 && !pendingOrder) {
       navigate('/');
       return;
     }
@@ -75,42 +96,160 @@ function Checkout() {
     setMessage('');
 
     try {
-      // Prepare products for backend
-      const orderItems = cartItems.map((item) => ({
-        product: item._id || item.id,
-        quantity: item.quantity
-      }));
+      // STEP 1: Load Razorpay checkout
+      const scriptLoaded = await loadRazorpayScript();
 
-      // Send order request
-      const response = await API.post('/orders', {
-        orderItems,
-        shippingAddress: formData,
-        paymentMethod: 'Razorpay'
-      });
-
-      if (response.data.success) {
-        // Save order response for confirmation
-        setCreatedOrder(response.data.order);
-
-        // Clear cart only after successful order creation
-        clearCart();
+      if (!scriptLoaded) {
+        throw new Error(
+          'Unable to load Razorpay. Please check your internet connection.'
+        );
       }
 
+      // STEP 2: Create MongoDB order only if one doesn't already exist
+      let order = pendingOrder;
+
+      if (!order) {
+        const orderItems = cartItems.map((item) => ({
+          product: item._id || item.id,
+          quantity: item.quantity
+        }));
+
+        const orderResponse = await API.post('/orders', {
+          orderItems,
+          shippingAddress: formData,
+          paymentMethod: 'Razorpay'
+        });
+
+        if (!orderResponse.data.success) {
+          throw new Error('Unable to create your order.');
+        }
+
+        order = orderResponse.data.order;
+
+        // Save pending order for payment retries
+        setPendingOrder(order);
+      }
+
+      // STEP 3: Create Razorpay payment order
+      const paymentResponse = await API.post(
+        `/payments/razorpay/order/${order._id}`
+      );
+
+      if (!paymentResponse.data.success) {
+        throw new Error('Unable to initialize Razorpay payment.');
+      }
+
+      const paymentData = paymentResponse.data;
+
+      // STEP 4: Configure Razorpay checkout
+      const options = {
+        key: paymentData.key,
+
+        amount: paymentData.amount,
+        currency: paymentData.currency,
+
+        name: 'ShopSphere',
+        description: 'Premium Shopping Experience',
+
+        order_id: paymentData.razorpayOrderId,
+
+        prefill: {
+          name: formData.name,
+          email: formData.email,
+          contact: formData.phone
+        },
+
+        notes: {
+          localOrderId: order._id
+        },
+
+        theme: {
+          color: '#AD8C5C'
+        },
+
+        // STEP 5: Verify payment on backend
+        handler: async function (response) {
+          try {
+            const verificationResponse = await API.post(
+              '/payments/razorpay/verify',
+              {
+                orderId: order._id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              }
+            );
+
+            if (verificationResponse.data.success) {
+              // Payment verified successfully
+              setCreatedOrder(verificationResponse.data.order);
+
+              // Clear cart only after successful verification
+              clearCart();
+
+              setPendingOrder(null);
+              setMessage('');
+            } else {
+              setMessage(
+                verificationResponse.data.message ||
+                'Payment verification failed.'
+              );
+            }
+
+          } catch (error) {
+            console.error('Payment verification error:', error);
+
+            setMessage(
+              error.response?.data?.message ||
+              'Payment verification failed. Please contact support if money was deducted.'
+            );
+
+          } finally {
+            setIsLoading(false);
+          }
+        },
+
+        modal: {
+          ondismiss: function () {
+            setIsLoading(false);
+
+            setMessage(
+              'Payment was not completed. Your order is saved. You can retry payment.'
+            );
+          }
+        }
+      };
+
+      // STEP 6: Open Razorpay popup
+      const razorpay = new window.Razorpay(options);
+
+      razorpay.on('payment.failed', function (response) {
+        console.error('Payment failed:', response.error);
+
+        setMessage(
+          response.error?.description ||
+          'Payment failed. Please try again.'
+        );
+
+        setIsLoading(false);
+      });
+
+      razorpay.open();
+
     } catch (error) {
-      console.error('Order creation error:', error);
+      console.error('Checkout error:', error);
 
-      const errorMessage =
+      setMessage(
         error.response?.data?.message ||
-        'Unable to place your order. Please try again.';
+        error.message ||
+        'Unable to process checkout. Please try again.'
+      );
 
-      setMessage(errorMessage);
-
-    } finally {
       setIsLoading(false);
     }
   };
 
-  // ORDER SUCCESS SCREEN
+  // PAYMENT SUCCESS SCREEN
   if (createdOrder) {
     return (
       <div className="checkout-empty">
@@ -120,7 +259,7 @@ function Checkout() {
           color="#299D68"
         />
 
-        <h2>Order Created Successfully!</h2>
+        <h2>Payment Successful!</h2>
 
         <p>
           Thank you for shopping with ShopSphere.
@@ -135,12 +274,21 @@ function Checkout() {
 
           <strong>Payment Status:</strong>
           <p>{createdOrder.paymentStatus}</p>
+
+          <strong>Order Status:</strong>
+          <p>{createdOrder.orderStatus}</p>
         </div>
 
         <p>
-          Your order has been saved. Payment will be completed
-          when Razorpay integration is added.
+          Your payment has been verified and your order is confirmed.
         </p>
+
+        <button
+          className="place-order-btn"
+          onClick={() => navigate('/my-orders')}
+        >
+          View My Orders
+        </button>
 
         <Link to="/">
           Continue Shopping
@@ -151,9 +299,10 @@ function Checkout() {
   }
 
   // EMPTY CART SCREEN
-  if (cartItems.length === 0) {
+  if (cartItems.length === 0 && !pendingOrder) {
     return (
       <div className="checkout-empty">
+
         <ShoppingBag size={55} />
 
         <h2>Your shopping bag is empty</h2>
@@ -165,6 +314,7 @@ function Checkout() {
         <Link to="/">
           Continue Shopping
         </Link>
+
       </div>
     );
   }
@@ -246,6 +396,7 @@ function Checkout() {
                   required
                   minLength={2}
                   maxLength={50}
+                  disabled={Boolean(pendingOrder)}
                 />
 
               </div>
@@ -264,6 +415,7 @@ function Checkout() {
                     onChange={handleChange}
                     placeholder="you@example.com"
                     required
+                    disabled={Boolean(pendingOrder)}
                   />
 
                 </div>
@@ -281,6 +433,7 @@ function Checkout() {
                     pattern="[6-9][0-9]{9}"
                     title="Enter a valid 10-digit Indian mobile number"
                     required
+                    disabled={Boolean(pendingOrder)}
                   />
 
                 </div>
@@ -299,6 +452,7 @@ function Checkout() {
                   placeholder="House number, street, area"
                   rows="3"
                   required
+                  disabled={Boolean(pendingOrder)}
                 />
 
               </div>
@@ -317,6 +471,7 @@ function Checkout() {
                     onChange={handleChange}
                     placeholder="Your city"
                     required
+                    disabled={Boolean(pendingOrder)}
                   />
 
                 </div>
@@ -332,6 +487,7 @@ function Checkout() {
                     onChange={handleChange}
                     placeholder="Your state"
                     required
+                    disabled={Boolean(pendingOrder)}
                   />
 
                 </div>
@@ -352,11 +508,12 @@ function Checkout() {
                   pattern="[0-9]{6}"
                   title="Enter a valid 6-digit PIN code"
                   required
+                  disabled={Boolean(pendingOrder)}
                 />
 
               </div>
 
-              {/* ERROR MESSAGE */}
+              {/* ERROR / PAYMENT MESSAGE */}
               {message && (
                 <div className="checkout-message">
                   {message}
@@ -370,12 +527,15 @@ function Checkout() {
                 disabled={isLoading}
               >
                 {isLoading
-                  ? 'Creating Your Order...'
-                  : 'Create Order'}
+                  ? 'Opening Secure Payment...'
+                  : pendingOrder
+                    ? 'Retry Payment'
+                    : 'Proceed to Payment'}
               </button>
 
               <p className="checkout-note">
-                Your order will be saved before payment processing.
+                <ShieldCheck size={15} />
+                Secure payments powered by Razorpay.
               </p>
 
             </form>
@@ -423,6 +583,10 @@ function Checkout() {
 
               ))}
 
+              {pendingOrder && cartItems.length === 0 && (
+                <p>Your order is awaiting payment.</p>
+              )}
+
             </div>
 
             {/* PRICE DETAILS */}
@@ -430,20 +594,22 @@ function Checkout() {
 
               <div>
                 <span>Subtotal</span>
-                <span>{formatPrice(subtotal)}</span>
+                <span>
+                  {formatPrice(pendingOrder?.itemsPrice ?? subtotal)}
+                </span>
               </div>
 
               <div>
                 <span>Shipping</span>
 
                 <span>
-                  {shipping === 0
+                  {(pendingOrder?.shippingPrice ?? shipping) === 0
                     ? 'FREE'
-                    : formatPrice(shipping)}
+                    : formatPrice(pendingOrder?.shippingPrice ?? shipping)}
                 </span>
               </div>
 
-              {shipping === 0 && (
+              {!pendingOrder && shipping === 0 && (
                 <p className="free-shipping-note">
                   You've unlocked free shipping!
                 </p>
@@ -454,7 +620,7 @@ function Checkout() {
                 <strong>Total</strong>
 
                 <strong>
-                  {formatPrice(total)}
+                  {formatPrice(pendingOrder?.totalPrice ?? total)}
                 </strong>
 
               </div>

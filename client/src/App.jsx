@@ -21,6 +21,8 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Account from './pages/Account';
 import Checkout from './pages/Checkout';
+import MyOrders from './pages/MyOrders';
+import OrderDetails from './pages/OrderDetails';
 
 // Context
 import { CartProvider, useCart } from './context/CartContext';
@@ -115,6 +117,26 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Account />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* My Orders */}
+            <Route
+              path="/my-orders"
+              element={
+                <ProtectedRoute>
+                  <MyOrders />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Individual Order Details */}
+            <Route
+              path="/order/:id"
+              element={
+                <ProtectedRoute>
+                  <OrderDetails />
                 </ProtectedRoute>
               }
             />
