@@ -57,10 +57,13 @@ const registerUser = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Public registration always creates a customer.
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      password: hashedPassword
+      password: hashedPassword,
+      role: 'customer',
+      isActive: true
     });
 
     const token = generateToken(user._id);
@@ -92,12 +95,20 @@ const registerUser = async (req, res) => {
 // ===================================
 const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, role } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide email and password'
+      });
+    }
+
+    // Validate selected account type.
+    if (!['customer', 'admin'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a valid account type'
       });
     }
 
@@ -112,13 +123,25 @@ const loginUser = async (req, res) => {
       });
     }
 
-    if (!user.isActive) {
+    // Check account status.
+    if (user.isActive === false) {
       return res.status(403).json({
         success: false,
         message: 'Your account is currently inactive'
       });
     }
 
+    // Verify actual database role.
+    if (user.role !== role) {
+      return res.status(403).json({
+        success: false,
+        message: role === 'admin'
+          ? 'This account does not have administrator privileges.'
+          : 'This is an administrator account. Please select Admin login.'
+      });
+    }
+
+    // Verify password.
     const isPasswordCorrect = await bcrypt.compare(
       password,
       user.password

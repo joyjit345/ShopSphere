@@ -5,18 +5,31 @@ const router = express.Router();
 const {
   createOrder,
   getMyOrders,
-  getOrderById
+  getOrderById,
+  getAllOrders,
+  updateOrderStatus
 } = require('../controllers/orderController');
 
-const { protect } = require('../middleware/authMiddleware');
+const {
+  protect,
+  adminOnly
+} = require('../middleware/authMiddleware');
 
-// Create a new order
+// Customer routes
 router.post('/', protect, createOrder);
-
-// Get logged-in user's orders
 router.get('/myorders', protect, getMyOrders);
 
-// Get individual order details
+// Admin routes
+router.get('/', protect, adminOnly, getAllOrders);
+
+router.put(
+  '/:id/status',
+  protect,
+  adminOnly,
+  updateOrderStatus
+);
+
+// Customer order details
 router.get('/:id', protect, getOrderById);
 
 module.exports = router;

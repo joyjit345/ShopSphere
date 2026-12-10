@@ -9,10 +9,10 @@ function Footer() {
   };
 
   return (
-    <footer className="footer" id="about">
+    <footer className="footer" id="footer">
 
       {/* Newsletter Section */}
-      <div className="footer-newsletter">
+      <div className="footer-newsletter" id="about">
 
         <div className="newsletter-content">
           <span className="footer-label">STAY IN THE LOOP</span>
@@ -44,13 +44,14 @@ function Footer() {
 
       </div>
 
+
       {/* Main Footer */}
       <div className="footer-main">
 
         {/* Brand */}
         <div className="footer-brand">
 
-          <a href="#home" className="footer-logo">
+          <a href="/" className="footer-logo">
             SHOP<span>SPHERE</span><span>.</span>
           </a>
 
@@ -63,56 +64,70 @@ function Footer() {
           {/* Social Links */}
           <div className="footer-socials">
 
-            <a href="https://instagram.com"
+            <a
+              href="https://instagram.com"
               target="_blank"
               rel="noreferrer"
-              aria-label="Instagram">
+              aria-label="Instagram"
+            >
               ◎
             </a>
 
-            <a href="https://x.com"
+            <a
+              href="https://x.com"
               target="_blank"
               rel="noreferrer"
-              aria-label="X">
+              aria-label="X"
+            >
               𝕏
             </a>
 
-            <a href="https://youtube.com"
+            <a
+              href="https://youtube.com"
               target="_blank"
               rel="noreferrer"
-              aria-label="YouTube">
+              aria-label="YouTube"
+            >
               ▶
             </a>
 
-            <a href="mailto:support@shopsphere.com"
-              aria-label="Email">
+            <a
+              href="mailto:support@shopsphere.com"
+              aria-label="Email"
+            >
               ✉
             </a>
 
           </div>
         </div>
 
+
         {/* Shop */}
         <div className="footer-column">
           <h4>SHOP</h4>
+
           <a href="#categories">All Categories</a>
           <a href="#products">New Arrivals</a>
           <a href="#products">Best Sellers</a>
           <a href="#products">Featured Products</a>
         </div>
 
+
         {/* Support */}
         <div className="footer-column">
           <h4>SUPPORT</h4>
+
           <a href="#about">Contact Us</a>
           <a href="#about">FAQs</a>
           <a href="#about">Shipping Information</a>
           <a href="#about">Returns & Refunds</a>
         </div>
 
+
         {/* Company */}
         <div className="footer-column">
           <h4>COMPANY</h4>
+
           <a href="#about">About Us</a>
           <a href="#about">Our Story</a>
           <a href="#about">Privacy Policy</a>
@@ -120,6 +135,7 @@ function Footer() {
         </div>
 
       </div>
+
 
       {/* Bottom Bar */}
       <div className="footer-bottom">

@@ -1,7 +1,13 @@
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ArrowRight } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  UserRound,
+  ShieldCheck
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 function Register() {
@@ -53,6 +59,27 @@ function Register() {
           Your next favourite discovery starts here.
         </p>
 
+        {/* ACCOUNT TYPE */}
+        <div className="register-account-type">
+          <div className="register-account-icon">
+            <UserRound size={21} />
+          </div>
+
+          <div>
+            <p className="register-account-title">
+              Customer Account
+            </p>
+
+            <p className="register-account-subtitle">
+              Create an account to explore and shop.
+            </p>
+          </div>
+
+          <span className="register-account-badge">
+            Customer
+          </span>
+        </div>
+
         {error && <p className="auth-error">{error}</p>}
 
         <form onSubmit={handleSubmit}>
@@ -64,6 +91,8 @@ function Register() {
             placeholder="Enter your name"
             value={formData.name}
             onChange={handleChange}
+            minLength={2}
+            maxLength={50}
             required
           />
 
@@ -93,6 +122,7 @@ function Register() {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff /> : <Eye />}
             </button>
@@ -113,6 +143,13 @@ function Register() {
           Already have an account?
           <Link to="/login"> Sign In</Link>
         </p>
+
+        <div className="register-admin-note">
+          <ShieldCheck size={16} />
+          <span>
+            Administrator accounts are created separately.
+          </span>
+        </div>
 
       </div>
     </div>

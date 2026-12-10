@@ -1,7 +1,13 @@
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ArrowRight } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  UserRound,
+  ShieldCheck
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 function Login() {
@@ -10,6 +16,7 @@ function Login() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [selectedRole, setSelectedRole] = useState('customer');
 
   const [formData, setFormData] = useState({
     email: '',
@@ -27,10 +34,13 @@ function Login() {
     e.preventDefault();
     setError('');
 
-    const result = await login(formData);
+    const result = await login({
+      ...formData,
+      role: selectedRole,
+    });
 
     if (result.success) {
-      navigate('/');
+      navigate(selectedRole === 'admin' ? '/admin' : '/');
     } else {
       setError(result.message);
     }
@@ -50,6 +60,43 @@ function Login() {
 
         <p className="auth-description">
           Discover something beautiful today.
+        </p>
+
+        {/* ACCOUNT TYPE SELECTOR */}
+        <div className="auth-role-selector">
+          <button
+            type="button"
+            className={`auth-role-option ${
+              selectedRole === 'customer' ? 'active' : ''
+            }`}
+            onClick={() => {
+              setSelectedRole('customer');
+              setError('');
+            }}
+          >
+            <UserRound size={18} />
+            <span>Customer</span>
+          </button>
+
+          <button
+            type="button"
+            className={`auth-role-option ${
+              selectedRole === 'admin' ? 'active' : ''
+            }`}
+            onClick={() => {
+              setSelectedRole('admin');
+              setError('');
+            }}
+          >
+            <ShieldCheck size={18} />
+            <span>Admin</span>
+          </button>
+        </div>
+
+        <p className="auth-role-description">
+          {selectedRole === 'admin'
+            ? 'Sign in with your administrator account.'
+            : 'Sign in to continue shopping with ShopSphere.'}
         </p>
 
         {error && <p className="auth-error">{error}</p>}
@@ -91,7 +138,12 @@ function Login() {
             className="auth-submit"
             disabled={loading}
           >
-            {loading ? 'Signing In...' : 'Sign In'}
+            {loading
+              ? 'Signing In...'
+              : selectedRole === 'admin'
+                ? 'Sign In as Admin'
+                : 'Sign In as Customer'}
+
             {!loading && <ArrowRight size={18} />}
           </button>
 

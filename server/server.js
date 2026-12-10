@@ -12,6 +12,7 @@ const productRoutes = require('./routes/productRoutes');
 const authRoutes = require('./routes/authRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
@@ -61,6 +62,12 @@ app.use('/api/orders', orderRoutes);
 // ===============================
 
 app.use('/api/payments', paymentRoutes);
+
+// ===============================
+// ADMIN ROUTES
+// ===============================
+
+app.use('/api/admin', adminRoutes);
 
 // ===============================
 // NOT FOUND ROUTE

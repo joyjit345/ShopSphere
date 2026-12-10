@@ -4,21 +4,24 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 
-// @desc    Create a new order
-// @route   POST /api/orders
-// @access  Private
+// ==========================================
+// CREATE A NEW ORDER
+// POST /api/orders
+// Access: Private
+// ==========================================
 
 const createOrder = async (req, res) => {
-  const session = await mongoose.startSession();
+  let session;
 
   try {
+    session = await mongoose.startSession();
+
     const {
       orderItems,
       shippingAddress,
       paymentMethod
     } = req.body;
 
-    // Validate order items
     if (!Array.isArray(orderItems) || orderItems.length === 0) {
       return res.status(400).json({
         success: false,
@@ -26,7 +29,6 @@ const createOrder = async (req, res) => {
       });
     }
 
-    // Validate shipping information
     const requiredFields = [
       'name',
       'email',
@@ -51,7 +53,6 @@ const createOrder = async (req, res) => {
       });
     }
 
-    // Validate payment method
     const selectedPaymentMethod = paymentMethod || 'Razorpay';
 
     if (!['Razorpay', 'COD'].includes(selectedPaymentMethod)) {
@@ -61,7 +62,7 @@ const createOrder = async (req, res) => {
       });
     }
 
-    // Validate product IDs and quantities
+    // Validate and combine duplicate products
     const requestedItems = new Map();
 
     for (const item of orderItems) {
@@ -87,7 +88,6 @@ const createOrder = async (req, res) => {
 
     let createdOrder;
 
-    // Create order and update stock using transaction
     await session.withTransaction(async () => {
       const products = await Product.find({
         _id: { $in: [...requestedItems.keys()] }
@@ -120,11 +120,10 @@ const createOrder = async (req, res) => {
         itemsPrice += product.price * quantity;
       }
 
-      // Free shipping on orders of ₹3,000 or more
       const shippingPrice = itemsPrice >= 3000 ? 0 : 99;
       const totalPrice = itemsPrice + shippingPrice;
 
-      // Reduce stock safely
+      // Reserve stock
       for (const item of orderItemsForDatabase) {
         const updatedProduct = await Product.findOneAndUpdate(
           {
@@ -182,14 +181,18 @@ const createOrder = async (req, res) => {
     });
 
   } finally {
-    await session.endSession();
+    if (session) {
+      await session.endSession();
+    }
   }
 };
 
 
-// @desc    Get logged-in user's orders
-// @route   GET /api/orders/myorders
-// @access  Private
+// ==========================================
+// GET LOGGED-IN USER'S ORDERS
+// GET /api/orders/myorders
+// Access: Private
+// ==========================================
 
 const getMyOrders = async (req, res) => {
   try {
@@ -216,15 +219,16 @@ const getMyOrders = async (req, res) => {
 };
 
 
-// @desc    Get a single order by ID
-// @route   GET /api/orders/:id
-// @access  Private
+// ==========================================
+// GET SINGLE ORDER BY ID
+// GET /api/orders/:id
+// Access: Private
+// ==========================================
 
 const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Validate order ID
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
@@ -232,7 +236,6 @@ const getOrderById = async (req, res) => {
       });
     }
 
-    // Find order belonging to logged-in user
     const order = await Order.findOne({
       _id: id,
       user: req.user._id
@@ -262,8 +265,168 @@ const getOrderById = async (req, res) => {
 };
 
 
+// ==========================================
+// GET ALL CUSTOMER ORDERS
+// GET /api/orders
+// Access: Admin
+// ==========================================
+
+const getAllOrders = async (req, res) => {
+  try {
+    const orders = await Order.find()
+      .populate('user', 'name email')
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: orders.length,
+      orders
+    });
+
+  } catch (error) {
+    console.error('Get all orders error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch all orders.'
+    });
+  }
+};
+
+
+// ==========================================
+// UPDATE ORDER STATUS
+// PUT /api/orders/:id/status
+// Access: Admin
+// ==========================================
+
+const updateOrderStatus = async (req, res) => {
+  let session;
+
+  try {
+    const { id } = req.params;
+    const { orderStatus } = req.body;
+
+    const allowedStatuses = [
+      'Processing',
+      'Confirmed',
+      'Shipped',
+      'Delivered',
+      'Cancelled'
+    ];
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid order ID.'
+      });
+    }
+
+    if (!allowedStatuses.includes(orderStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid order status.'
+      });
+    }
+
+    session = await mongoose.startSession();
+
+    let updatedOrder;
+
+    await session.withTransaction(async () => {
+      const order = await Order.findById(id).session(session);
+
+      if (!order) {
+        throw new Error('Order not found.');
+      }
+
+      if (
+        order.orderStatus === 'Cancelled' ||
+        order.orderStatus === 'Delivered'
+      ) {
+        throw new Error('This order can no longer be updated.');
+      }
+
+      if (
+        orderStatus === 'Delivered' &&
+        order.paymentMethod === 'Razorpay' &&
+        order.paymentStatus !== 'Paid'
+      ) {
+        throw new Error(
+          'Only paid Razorpay orders can be marked as delivered.'
+        );
+      }
+
+      if (
+        orderStatus === 'Cancelled' &&
+        order.paymentStatus === 'Paid'
+      ) {
+        throw new Error(
+          'Paid orders require a refund before cancellation.'
+        );
+      }
+
+      // Restore reserved stock when cancelling an unpaid order
+      if (orderStatus === 'Cancelled') {
+        for (const item of order.orderItems) {
+          await Product.updateOne(
+            { _id: item.product },
+            {
+              $inc: { stock: item.quantity }
+            },
+            { session }
+          );
+        }
+      }
+
+      order.orderStatus = orderStatus;
+
+      // COD payment is considered collected upon delivery
+      if (
+        orderStatus === 'Delivered' &&
+        order.paymentMethod === 'COD'
+      ) {
+        order.paymentStatus = 'Paid';
+      }
+
+      await order.save({ session });
+
+      updatedOrder = order;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Order status updated successfully.',
+      order: updatedOrder
+    });
+
+  } catch (error) {
+    console.error('Update order status error:', error);
+
+    const statusCode =
+      error.message === 'Order not found.' ? 404 : 400;
+
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message || 'Failed to update order status.'
+    });
+
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+};
+
+
+// ==========================================
+// EXPORT CONTROLLERS
+// ==========================================
+
 module.exports = {
   createOrder,
   getMyOrders,
-  getOrderById
+  getOrderById,
+  getAllOrders,
+  updateOrderStatus
 };

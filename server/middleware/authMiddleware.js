@@ -2,11 +2,15 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// ==================================
+// PROTECT ROUTES
+// Verify JWT and authenticate user
+// ==================================
+
 const protect = async (req, res, next) => {
   try {
     let token;
 
-    // Get token from Authorization header
     if (
       req.headers.authorization &&
       req.headers.authorization.startsWith('Bearer ')
@@ -14,7 +18,6 @@ const protect = async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
     }
 
-    // Check whether token exists
     if (!token) {
       return res.status(401).json({
         success: false,
@@ -22,10 +25,8 @@ const protect = async (req, res, next) => {
       });
     }
 
-    // Verify JWT token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Find user using token ID
     const user = await User.findById(decoded.id);
 
     if (!user) {
@@ -35,10 +36,15 @@ const protect = async (req, res, next) => {
       });
     }
 
-    // Attach user to request
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been deactivated.'
+      });
+    }
+
     req.user = user;
 
-    // Continue to next middleware or controller
     next();
 
   } catch (error) {
@@ -51,4 +57,24 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+
+// ==================================
+// ADMIN ONLY
+// Allow only admin users
+// ==================================
+
+const adminOnly = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    return next();
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: 'Access denied. Admin privileges required.'
+  });
+};
+
+module.exports = {
+  protect,
+  adminOnly
+};
