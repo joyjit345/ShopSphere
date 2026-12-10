@@ -17,25 +17,46 @@ const adminRoutes = require('./routes/adminRoutes');
 const app = express();
 
 // ===============================
-// MIDDLEWARE
+// CORS CONFIGURATION
 // ===============================
 
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  process.env.CLIENT_URL,
+].filter(Boolean);
+
 app.use(cors({
-  origin: 'http://localhost:5173',
-  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  origin: (origin, callback) => {
+    // Allow requests without an Origin header
+    // (e.g. server-to-server requests and health checks)
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    console.log('Blocked by CORS:', origin);
+    return callback(new Error('Not allowed by CORS'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
 }));
+
+// ===============================
+// BODY PARSING
+// ===============================
 
 app.use(express.json());
 
 // ===============================
-// HOME ROUTE
+// HOME / HEALTH CHECK ROUTE
 // ===============================
 
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
     message: 'Welcome to ShopSphere API!',
+    status: 'Server is running',
   });
 });
 
@@ -58,7 +79,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 
 // ===============================
-// PAYMENT ROUTES (RAZORPAY)
+// PAYMENT ROUTES
 // ===============================
 
 app.use('/api/payments', paymentRoutes);
@@ -87,9 +108,15 @@ app.use((req, res) => {
 app.use((error, req, res, next) => {
   console.error('Server Error:', error.message);
 
-  res.status(500).json({
+  const statusCode = error.message === 'Not allowed by CORS'
+    ? 403
+    : 500;
+
+  res.status(statusCode).json({
     success: false,
-    message: 'Internal Server Error',
+    message: error.message === 'Not allowed by CORS'
+      ? 'Origin not allowed'
+      : 'Internal Server Error',
   });
 });
 
@@ -102,19 +129,19 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     if (!process.env.MONGO_URI) {
-      throw new Error('MONGO_URI is missing from your .env file');
+      throw new Error('MONGO_URI is missing');
     }
 
     if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET is missing from your .env file');
+      throw new Error('JWT_SECRET is missing');
     }
 
     if (!process.env.RAZORPAY_KEY_ID) {
-      throw new Error('RAZORPAY_KEY_ID is missing from your .env file');
+      throw new Error('RAZORPAY_KEY_ID is missing');
     }
 
     if (!process.env.RAZORPAY_KEY_SECRET) {
-      throw new Error('RAZORPAY_KEY_SECRET is missing from your .env file');
+      throw new Error('RAZORPAY_KEY_SECRET is missing');
     }
 
     await mongoose.connect(process.env.MONGO_URI);
